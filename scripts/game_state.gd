@@ -1,127 +1,125 @@
-[gd_scene load_steps=2 format=3]
+extends Node
 
-[ext_resource type="Script" path="res://scripts/lobby.gd" id="1"]
+const GAME_PORT := 8910
+const DISCOVERY_PORT := 8911
+const MAX_PLAYERS := 4
+const STUN_DURATION := 5.0
+const AMMO_RESPAWN_TIME := 30.0
+const SAVE_PATH := "user://player.cfg"
 
-[node name="Lobby" type="Control"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("1")
+var player_name: String = "Survivor"
+var enemy_mode: String = "both" # "both", "granny", "grandpa"
+var difficulty: String = "easy" # "easy", "hard", "nightmare"
+var player_names: Dictionary = {}
+var is_host: bool = false
 
-[node name="BG" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.06, 0.03, 0.04, 1)
+var _peer: ENetMultiplayerPeer = null
 
-[node name="Panel" type="PanelContainer" parent="."]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -360.0
-offset_top = -290.0
-offset_right = 360.0
-offset_bottom = 290.0
+signal players_updated
+signal connection_status(msg: String)
 
-[node name="VBox" type="VBoxContainer" parent="Panel"]
-layout_mode = 2
-theme_override_constants/separation = 12
+func _ready() -> void:
+	load_player_name()
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
-[node name="Title" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.22, 0.26, 1)
-theme_override_font_sizes/font_size = 34
-text = "GRANNY-CH-2  (LAN)"
-horizontal_alignment = 1
+func load_player_name() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		player_name = str(cfg.get_value("player", "name", "Survivor")).strip_edges()
+		if player_name.is_empty():
+			player_name = "Survivor"
 
-[node name="Sub" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.72, 0.72, 1)
-text = "Ad-Free • Zero Login • Wi-Fi / Hotspot Multiplayer"
-horizontal_alignment = 1
+func save_player_name(new_name: String) -> void:
+	var clean := new_name.strip_edges()
+	if clean.is_empty():
+		clean = "Survivor"
+	player_name = clean.substr(0, 16)
+	var cfg := ConfigFile.new()
+	cfg.set_value("player", "name", player_name)
+	cfg.save(SAVE_PATH)
 
-[node name="NameRow" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
+func host_game() -> bool:
+	leave_game()
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_server(GAME_PORT, MAX_PLAYERS)
+	if err != OK:
+		connection_status.emit("Could not start LAN room (port busy).")
+		return false
+	multiplayer.multiplayer_peer = _peer
+	is_host = true
+	player_names.clear()
+	player_names[1] = player_name
+	players_updated.emit()
+	connection_status.emit("Room open on your Wi-Fi / Hotspot!")
+	return true
 
-[node name="NameLabel" type="Label" parent="Panel/VBox/NameRow"]
-layout_mode = 2
-text = "Your Name:  "
+func join_game(ip: String) -> bool:
+	leave_game()
+	var clean_ip := ip.strip_edges()
+	if clean_ip.is_empty():
+		connection_status.emit("Pick a room or enter host IP.")
+		return false
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_client(clean_ip, GAME_PORT)
+	if err != OK:
+		connection_status.emit("Could not connect to " + clean_ip)
+		return false
+	multiplayer.multiplayer_peer = _peer
+	is_host = false
+	connection_status.emit("Connecting to " + clean_ip + "...")
+	return true
 
-[node name="NameInput" type="LineEdit" parent="Panel/VBox/NameRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Enter player name"
-max_length = 16
+func leave_game() -> void:
+	if _peer != null:
+		multiplayer.multiplayer_peer = null
+		_peer.close()
+		_peer = null
+	is_host = false
+	player_names.clear()
+	players_updated.emit()
 
-[node name="SettingsRow" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 10
+func _on_peer_connected(id: int) -> void:
+	if multiplayer.is_server():
+		_register_player.rpc_id(id, 1, player_name)
+		_sync_settings.rpc_id(id, enemy_mode, difficulty)
+		for pid in player_names.keys():
+			_register_player.rpc_id(id, pid, player_names[pid])
 
-[node name="EnemyOption" type="OptionButton" parent="Panel/VBox/SettingsRow"]
-layout_mode = 2
-size_flags_horizontal = 3
+func _on_peer_disconnected(id: int) -> void:
+	player_names.erase(id)
+	players_updated.emit()
 
-[node name="DiffOption" type="OptionButton" parent="Panel/VBox/SettingsRow"]
-layout_mode = 2
-size_flags_horizontal = 3
+func _on_connected_to_server() -> void:
+	var my_id := multiplayer.get_unique_id()
+	_register_player.rpc(my_id, player_name)
+	connection_status.emit("Joined room! Waiting for host to start...")
 
-[node name="ModeRow" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 14
+func _on_connection_failed() -> void:
+	leave_game()
+	connection_status.emit("Connection failed. Same Wi-Fi / Hotspot?")
 
-[node name="HostBtn" type="Button" parent="Panel/VBox/ModeRow"]
-custom_minimum_size = Vector2(0, 50)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "HOST ROOM"
+func _on_server_disconnected() -> void:
+	leave_game()
+	connection_status.emit("Host closed the room.")
+	if get_tree().current_scene and get_tree().current_scene.scene_file_path != "res://scenes/lobby.tscn":
+		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
-[node name="JoinBtn" type="Button" parent="Panel/VBox/ModeRow"]
-custom_minimum_size = Vector2(0, 50)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "JOIN (SCAN LAN)"
+@rpc("any_peer", "call_local", "reliable")
+func _register_player(id: int, p_name: String) -> void:
+	player_names[id] = p_name
+	players_updated.emit()
 
-[node name="IpRow" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
+@rpc("authority", "call_local", "reliable")
+func _sync_settings(e_mode: String, diff: String) -> void:
+	enemy_mode = e_mode
+	difficulty = diff
 
-[node name="IpInput" type="LineEdit" parent="Panel/VBox/IpRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Or type Host IP (e.g. 192.168.43.1)"
-
-[node name="DirectJoinBtn" type="Button" parent="Panel/VBox/IpRow"]
-layout_mode = 2
-text = "JOIN IP"
-
-[node name="StatusLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.8, 0.45, 1)
-text = "Enter your name, then tap HOST or JOIN."
-horizontal_alignment = 1
-
-[node name="PlayersLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-text = "Players: (not in a room)"
-horizontal_alignment = 1
-
-[node name="RoomsBox" type="VBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="StartBtn" type="Button" parent="Panel/VBox"]
-custom_minimum_size = Vector2(0, 54)
-layout_mode = 2
-text = "START MATCH"
-
-[node name="LeaveBtn" type="Button" parent="Panel/VBox"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-text = "LEAVE ROOM"
+@rpc("authority", "call_local", "reliable")
+func start_match_rpc(e_mode: String, diff: String) -> void:
+	enemy_mode = e_mode
+	difficulty = diff
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
