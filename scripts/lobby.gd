@@ -2,9 +2,7 @@ extends Control
 
 const BG_PATH := "res://assets/lobby_bg.png"
 
-var status_lbl: Label
 var count_lbl: Label
-var ip_lbl: Label
 var host_btn: Button
 var join_btn: Button
 var name_btn: Button
@@ -29,7 +27,6 @@ func _ready() -> void:
 	_build_modal_layer()
 
 	GameState.players_updated.connect(_refresh_ui)
-	GameState.status_changed.connect(func(msg): status_lbl.text = msg)
 	GameState.room_state_changed.connect(_refresh_ui)
 	_refresh_ui()
 
@@ -56,13 +53,11 @@ func _style_box(bg: Color, border: Color = Color(0.32, 0.28, 0.30), radius: int 
 	return sb
 
 func _build_background() -> void:
-	# Fallback dark backdrop if image isn't uploaded yet
 	var fallback := ColorRect.new()
 	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fallback.color = Color(0.035, 0.045, 0.075)
 	add_child(fallback)
 
-	# Full-bleed locked 2D porch image (zero gray bars on any phone ratio)
 	if ResourceLoader.exists(BG_PATH):
 		var tex := load(BG_PATH)
 		if tex is Texture2D:
@@ -74,7 +69,7 @@ func _build_background() -> void:
 			bg_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(bg_img)
 
-	# Subtle animated warm radial lantern glow over the porch lamp
+	# Soft pulsing lantern glow over the porch lamp
 	var grad := Gradient.new()
 	grad.colors = PackedColorArray([
 		Color(1.0, 0.72, 0.28, 0.45),
@@ -100,9 +95,9 @@ func _build_background() -> void:
 	lantern_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lantern_glow)
 
-	# Soft bottom vignette so UI bar pops cleanly
+	# Soft bottom vignette for crisp button contrast
 	var vgrad := Gradient.new()
-	vgrad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.0), Color(0.02, 0.02, 0.03, 0.78)])
+	vgrad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.0), Color(0.02, 0.02, 0.03, 0.75)])
 	var vtex := GradientTexture2D.new()
 	vtex.gradient = vgrad
 	vtex.fill_from = Vector2(0.5, 0.0)
@@ -112,7 +107,7 @@ func _build_background() -> void:
 	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	vignette.anchor_left = 0.0
 	vignette.anchor_right = 1.0
-	vignette.anchor_top = 0.65
+	vignette.anchor_top = 0.68
 	vignette.anchor_bottom = 1.0
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vignette)
@@ -176,7 +171,7 @@ func _build_top_left() -> void:
 
 func _build_top_right() -> void:
 	var row := HBoxContainer.new()
-	row.anchor_left = 0.68
+	row.anchor_left = 0.72
 	row.anchor_right = 0.98
 	row.anchor_top = 0.035
 	row.anchor_bottom = 0.10
@@ -185,59 +180,35 @@ func _build_top_right() -> void:
 	add_child(row)
 
 	name_btn = Button.new()
-	name_btn.custom_minimum_size = Vector2(140, 40)
+	name_btn.custom_minimum_size = Vector2(148, 40)
 	name_btn.add_theme_stylebox_override("normal", _style_box(Color(0.07, 0.08, 0.11, 0.88), Color(0.44, 0.44, 0.50), 6, 1))
 	name_btn.pressed.connect(_open_name_modal)
 	row.add_child(name_btn)
 
-	var set_btn := Button.new()
-	set_btn.text = "SET"
-	set_btn.custom_minimum_size = Vector2(54, 40)
-	set_btn.add_theme_stylebox_override("normal", _style_box(Color(0.07, 0.08, 0.11, 0.88), Color(0.44, 0.44, 0.50), 6, 1))
-	set_btn.pressed.connect(_open_settings_modal)
-	row.add_child(set_btn)
-
-	var snd_btn := Button.new()
-	snd_btn.text = "SND"
-	snd_btn.custom_minimum_size = Vector2(54, 40)
-	snd_btn.add_theme_stylebox_override("normal", _style_box(Color(0.07, 0.08, 0.11, 0.88), Color(0.44, 0.44, 0.50), 6, 1))
-	snd_btn.pressed.connect(func():
-		GameState.toggle_audio()
-		snd_btn.text = "OFF" if GameState.audio_muted else "SND"
-	)
-	row.add_child(snd_btn)
+	count_lbl = Label.new()
+	count_lbl.text = " 1/9 "
+	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	count_lbl.custom_minimum_size = Vector2(62, 40)
+	count_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38))
+	var cp := PanelContainer.new()
+	cp.add_theme_stylebox_override("panel", _style_box(Color(0.24, 0.17, 0.08, 0.92), Color(0.85, 0.62, 0.24), 6, 1))
+	cp.add_child(count_lbl)
+	row.add_child(cp)
 
 func _build_bottom_bar() -> void:
-	status_lbl = Label.new()
-	status_lbl.anchor_left = 0.02
-	status_lbl.anchor_right = 0.65
-	status_lbl.anchor_top = 0.835
-	status_lbl.anchor_bottom = 0.88
-	status_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.38))
-	status_lbl.add_theme_font_size_override("font_size", 15)
-	status_lbl.text = "Hotspot Host: tap HOST ROOM. Friends: connect Wi-Fi & tap JOIN."
-	add_child(status_lbl)
-
-	var bar := Panel.new()
-	bar.anchor_left = 0.0
-	bar.anchor_right = 1.0
-	bar.anchor_top = 0.885
-	bar.anchor_bottom = 1.0
-	bar.add_theme_stylebox_override("panel", _style_box(Color(0.04, 0.035, 0.045, 0.90), Color(0.32, 0.24, 0.20), 0, 1))
-	add_child(bar)
-
 	var row := HBoxContainer.new()
 	row.anchor_left = 0.02
-	row.anchor_right = 0.98
+	row.anchor_right = 0.45
 	row.anchor_top = 0.90
-	row.anchor_bottom = 0.985
+	row.anchor_bottom = 0.98
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
 
 	host_btn = Button.new()
 	host_btn.text = "HOST ROOM"
-	host_btn.custom_minimum_size = Vector2(145, 44)
-	host_btn.add_theme_stylebox_override("normal", _style_box(Color(0.14, 0.14, 0.16, 0.95), Color(0.76, 0.60, 0.30), 6, 1))
+	host_btn.custom_minimum_size = Vector2(150, 44)
+	host_btn.add_theme_stylebox_override("normal", _style_box(Color(0.14, 0.14, 0.16, 0.94), Color(0.76, 0.60, 0.30), 6, 1))
 	host_btn.pressed.connect(func():
 		if GameState.is_hosting or GameState.is_connected_client:
 			GameState.leave_room()
@@ -249,53 +220,16 @@ func _build_bottom_bar() -> void:
 
 	join_btn = Button.new()
 	join_btn.text = "JOIN (AUTO)"
-	join_btn.custom_minimum_size = Vector2(145, 44)
-	join_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.24, 0.18, 0.95), Color(0.42, 0.82, 0.56), 6, 1))
+	join_btn.custom_minimum_size = Vector2(150, 44)
+	join_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.24, 0.18, 0.94), Color(0.42, 0.82, 0.56), 6, 1))
 	join_btn.pressed.connect(func():
 		if GameState.auto_joining:
 			GameState.stop_scan()
-			status_lbl.text = "Stopped searching."
 		else:
 			GameState.start_auto_join()
 		_refresh_ui()
 	)
 	row.add_child(join_btn)
-
-	var cust_btn := Button.new()
-	cust_btn.text = "CUSTOMIZE (SOON)"
-	cust_btn.custom_minimum_size = Vector2(175, 44)
-	cust_btn.add_theme_color_override("font_color", Color(0.95, 0.65, 0.65))
-	cust_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.08, 0.09, 0.95), Color(0.55, 0.22, 0.24), 6, 1))
-	cust_btn.pressed.connect(func():
-		status_lbl.text = "Custom outfits & Granny/Grandpa parkas coming soon!"
-	)
-	row.add_child(cust_btn)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-
-	count_lbl = Label.new()
-	count_lbl.text = " 1/9 "
-	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	count_lbl.custom_minimum_size = Vector2(64, 40)
-	count_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38))
-	var cp := PanelContainer.new()
-	cp.add_theme_stylebox_override("panel", _style_box(Color(0.24, 0.17, 0.08, 0.95), Color(0.85, 0.62, 0.24), 6, 1))
-	cp.add_child(count_lbl)
-	row.add_child(cp)
-
-	ip_lbl = Label.new()
-	ip_lbl.text = GameState.get_local_ip()
-	ip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ip_lbl.custom_minimum_size = Vector2(124, 40)
-	ip_lbl.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85))
-	var ip_panel := PanelContainer.new()
-	ip_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.09, 0.12, 0.95), Color(0.32, 0.35, 0.42), 6, 1))
-	ip_panel.add_child(ip_lbl)
-	row.add_child(ip_panel)
 
 func _build_modal_layer() -> void:
 	modal_layer = Control.new()
@@ -320,8 +254,8 @@ func _open_modal_card(title_text: String) -> VBoxContainer:
 	var card := PanelContainer.new()
 	card.anchor_left = 0.28
 	card.anchor_right = 0.72
-	card.anchor_top = 0.22
-	card.anchor_bottom = 0.78
+	card.anchor_top = 0.24
+	card.anchor_bottom = 0.76
 	card.add_theme_stylebox_override("panel", _style_box(Color(0.09, 0.08, 0.11), Color(0.75, 0.32, 0.26), 12, 2))
 	modal_layer.add_child(card)
 
@@ -386,19 +320,6 @@ func _open_map_modal() -> void:
 	close.pressed.connect(_clear_modal)
 	vb.add_child(close)
 
-func _open_settings_modal() -> void:
-	var vb := _open_modal_card("SETTINGS")
-	var info := Label.new()
-	info.text = "Zero Login • Zero Ads • Offline Hotspot LAN\nHost: turn on Hotspot & tap HOST ROOM.\nFriends: connect to Host Wi-Fi & tap JOIN."
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(info)
-
-	var close := Button.new()
-	close.text = "CLOSE"
-	close.custom_minimum_size = Vector2(0, 44)
-	close.pressed.connect(_clear_modal)
-	vb.add_child(close)
-
 func _draw_avatar(slot_idx: int, slot_x: float, slot_y: float, p_name: String, is_host: bool, occupied: bool) -> void:
 	if not occupied:
 		var plus := Label.new()
@@ -423,7 +344,6 @@ func _draw_avatar(slot_idx: int, slot_x: float, slot_y: float, p_name: String, i
 	var scale_h := 1.0 if is_host else 0.84
 	var base_y := slot_y + (0.04 if is_host else 0.02)
 
-	# Grounded contact shadow on the wooden porch deck
 	var shadow := Panel.new()
 	shadow.anchor_left = slot_x - 0.046 * scale_h
 	shadow.anchor_right = slot_x + 0.046 * scale_h
@@ -432,7 +352,6 @@ func _draw_avatar(slot_idx: int, slot_x: float, slot_y: float, p_name: String, i
 	shadow.add_theme_stylebox_override("panel", _style_box(Color(0.0, 0.0, 0.0, 0.52), Color(0, 0, 0, 0), 20, 0))
 	squad_layer.add_child(shadow)
 
-	# Use transparent PNG cutout from assets/avatars/ if present
 	if _avatar_textures.size() > 0:
 		var sprite := TextureRect.new()
 		sprite.texture = _avatar_textures[slot_idx % _avatar_textures.size()]
@@ -445,7 +364,6 @@ func _draw_avatar(slot_idx: int, slot_x: float, slot_y: float, p_name: String, i
 		sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		squad_layer.add_child(sprite)
 	else:
-		# Fallback clean silhouette until PNG cutouts are uploaded
 		var w := 0.044 * scale_h
 		var legs := Panel.new()
 		legs.anchor_left = slot_x - w * 0.42
@@ -492,7 +410,6 @@ func _refresh_ui() -> void:
 	map_btn.text = "Selected:\nChapter %d (Grandpa's)" % GameState.selected_chapter
 	diff_opt.selected = GameState.difficulty
 	enemy_opt.selected = GameState.enemy_mode
-	ip_lbl.text = GameState.get_local_ip()
 
 	if GameState.is_hosting:
 		host_btn.text = "CLOSE ROOM"
@@ -501,14 +418,13 @@ func _refresh_ui() -> void:
 	else:
 		host_btn.text = "HOST ROOM"
 
-	join_btn.text = "STOP SCAN" if GameState.auto_joining else "JOIN (AUTO)"
+	join_btn.text = "SEARCHING..." if GameState.auto_joining else "JOIN (AUTO)"
 
-	# Refresh 9-slot staggered squad lineup on the porch deck
 	for c in squad_layer.get_children():
 		c.queue_free()
 
 	var slot_coords := [
-		Vector2(0.50, 0.72), # Host front-center
+		Vector2(0.50, 0.72),
 		Vector2(0.39, 0.66),
 		Vector2(0.61, 0.66),
 		Vector2(0.30, 0.60),
