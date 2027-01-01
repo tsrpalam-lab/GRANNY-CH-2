@@ -1,5 +1,7 @@
 extends Control
 
+const BG_PATH := "res://assets/lobby_bg.png"
+
 var status_lbl: Label
 var count_lbl: Label
 var ip_lbl: Label
@@ -14,9 +16,11 @@ var squad_layer: Control
 var modal_layer: Control
 
 var _pulse_time: float = 0.0
+var _avatar_textures: Array[Texture2D] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_preload_avatars()
 	_build_background()
 	_build_squad_layer()
 	_build_top_left()
@@ -32,7 +36,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_pulse_time += delta
 	if lantern_glow != null:
-		lantern_glow.modulate.a = 0.72 + 0.14 * sin(_pulse_time * 3.1) + 0.05 * sin(_pulse_time * 7.7)
+		lantern_glow.modulate.a = 0.56 + 0.14 * sin(_pulse_time * 3.1) + 0.05 * sin(_pulse_time * 8.3)
+
+func _preload_avatars() -> void:
+	_avatar_textures.clear()
+	for i in range(3):
+		var path := "res://assets/avatars/survivor_%d.png" % i
+		if ResourceLoader.exists(path):
+			var tex := load(path)
+			if tex is Texture2D:
+				_avatar_textures.append(tex)
 
 func _style_box(bg: Color, border: Color = Color(0.32, 0.28, 0.30), radius: int = 8, bw: int = 1) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -43,54 +56,29 @@ func _style_box(bg: Color, border: Color = Color(0.32, 0.28, 0.30), radius: int 
 	return sb
 
 func _build_background() -> void:
-	# Night sky base (full-bleed anchors so ultrawide phones have ZERO gray bar)
-	var sky := ColorRect.new()
-	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky.color = Color(0.035, 0.045, 0.075)
-	add_child(sky)
+	# Fallback dark backdrop if image isn't uploaded yet
+	var fallback := ColorRect.new()
+	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fallback.color = Color(0.035, 0.045, 0.075)
+	add_child(fallback)
 
-	# Dark house silhouette wall
-	var wall := ColorRect.new()
-	wall.anchor_left = 0.0
-	wall.anchor_right = 1.0
-	wall.anchor_top = 0.20
-	wall.anchor_bottom = 0.80
-	wall.color = Color(0.07, 0.06, 0.065)
-	add_child(wall)
+	# Full-bleed locked 2D porch image (zero gray bars on any phone ratio)
+	if ResourceLoader.exists(BG_PATH):
+		var tex := load(BG_PATH)
+		if tex is Texture2D:
+			var bg_img := TextureRect.new()
+			bg_img.texture = tex
+			bg_img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			bg_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bg_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			bg_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(bg_img)
 
-	# Roofline overhang
-	var roof := ColorRect.new()
-	roof.anchor_left = 0.0
-	roof.anchor_right = 1.0
-	roof.anchor_top = 0.14
-	roof.anchor_bottom = 0.22
-	roof.color = Color(0.03, 0.025, 0.03)
-	add_child(roof)
-
-	# Wooden porch pillars
-	for px in [0.16, 0.32, 0.68, 0.84]:
-		var pillar := ColorRect.new()
-		pillar.anchor_left = px
-		pillar.anchor_right = px + 0.018
-		pillar.anchor_top = 0.18
-		pillar.anchor_bottom = 0.84
-		pillar.color = Color(0.11, 0.075, 0.055)
-		add_child(pillar)
-
-	# Porch doorway behind host
-	var door := ColorRect.new()
-	door.anchor_left = 0.43
-	door.anchor_right = 0.57
-	door.anchor_top = 0.28
-	door.anchor_bottom = 0.80
-	door.color = Color(0.04, 0.03, 0.03)
-	add_child(door)
-
-	# Smooth radial flickering lantern glow (no blocky orange square!)
+	# Subtle animated warm radial lantern glow over the porch lamp
 	var grad := Gradient.new()
 	grad.colors = PackedColorArray([
-		Color(1.0, 0.68, 0.24, 0.65),
-		Color(0.85, 0.40, 0.12, 0.22),
+		Color(1.0, 0.72, 0.28, 0.45),
+		Color(0.90, 0.45, 0.12, 0.15),
 		Color(0.0, 0.0, 0.0, 0.0),
 	])
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
@@ -105,38 +93,29 @@ func _build_background() -> void:
 	lantern_glow = TextureRect.new()
 	lantern_glow.texture = gtex
 	lantern_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	lantern_glow.anchor_left = 0.26
-	lantern_glow.anchor_right = 0.74
-	lantern_glow.anchor_top = 0.05
-	lantern_glow.anchor_bottom = 0.72
+	lantern_glow.anchor_left = 0.28
+	lantern_glow.anchor_right = 0.73
+	lantern_glow.anchor_top = 0.0
+	lantern_glow.anchor_bottom = 0.58
 	lantern_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lantern_glow)
 
-	# Small hanging lantern bulb
-	var cord := ColorRect.new()
-	cord.anchor_left = 0.499
-	cord.anchor_right = 0.501
-	cord.anchor_top = 0.20
-	cord.anchor_bottom = 0.29
-	cord.color = Color(0.18, 0.14, 0.10)
-	add_child(cord)
-
-	var bulb := Panel.new()
-	bulb.anchor_left = 0.491
-	bulb.anchor_right = 0.509
-	bulb.anchor_top = 0.285
-	bulb.anchor_bottom = 0.34
-	bulb.add_theme_stylebox_override("panel", _style_box(Color(1.0, 0.80, 0.36), Color(0.95, 0.55, 0.16), 5, 1))
-	add_child(bulb)
-
-	# Porch wooden deck
-	var floor_rect := ColorRect.new()
-	floor_rect.anchor_left = 0.0
-	floor_rect.anchor_right = 1.0
-	floor_rect.anchor_top = 0.78
-	floor_rect.anchor_bottom = 1.0
-	floor_rect.color = Color(0.06, 0.045, 0.038)
-	add_child(floor_rect)
+	# Soft bottom vignette so UI bar pops cleanly
+	var vgrad := Gradient.new()
+	vgrad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.0), Color(0.02, 0.02, 0.03, 0.78)])
+	var vtex := GradientTexture2D.new()
+	vtex.gradient = vgrad
+	vtex.fill_from = Vector2(0.5, 0.0)
+	vtex.fill_to = Vector2(0.5, 1.0)
+	var vignette := TextureRect.new()
+	vignette.texture = vtex
+	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vignette.anchor_left = 0.0
+	vignette.anchor_right = 1.0
+	vignette.anchor_top = 0.65
+	vignette.anchor_bottom = 1.0
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vignette)
 
 func _build_squad_layer() -> void:
 	squad_layer = Control.new()
@@ -158,8 +137,8 @@ func _build_top_left() -> void:
 	start_btn.custom_minimum_size = Vector2(0, 62)
 	start_btn.add_theme_font_size_override("font_size", 26)
 	start_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58))
-	start_btn.add_theme_stylebox_override("normal", _style_box(Color(0.50, 0.11, 0.09), Color(0.95, 0.62, 0.26), 8, 2))
-	start_btn.add_theme_stylebox_override("pressed", _style_box(Color(0.65, 0.16, 0.12), Color(1.0, 0.78, 0.35), 8, 2))
+	start_btn.add_theme_stylebox_override("normal", _style_box(Color(0.52, 0.11, 0.09, 0.95), Color(0.95, 0.62, 0.26), 8, 2))
+	start_btn.add_theme_stylebox_override("pressed", _style_box(Color(0.68, 0.16, 0.12), Color(1.0, 0.78, 0.35), 8, 2))
 	start_btn.pressed.connect(func(): GameState.start_match())
 	box.add_child(start_btn)
 
@@ -169,7 +148,7 @@ func _build_top_left() -> void:
 	diff_opt.add_item("NIGHTMARE")
 	diff_opt.selected = GameState.difficulty
 	diff_opt.custom_minimum_size = Vector2(0, 38)
-	diff_opt.add_theme_stylebox_override("normal", _style_box(Color(0.08, 0.09, 0.12, 0.92), Color(0.35, 0.35, 0.42), 6, 1))
+	diff_opt.add_theme_stylebox_override("normal", _style_box(Color(0.06, 0.07, 0.10, 0.88), Color(0.38, 0.38, 0.45), 6, 1))
 	diff_opt.item_selected.connect(func(idx):
 		GameState.difficulty = idx
 		GameState.push_settings()
@@ -182,7 +161,7 @@ func _build_top_left() -> void:
 	enemy_opt.add_item("GRANDPA  |  9 MAX")
 	enemy_opt.selected = GameState.enemy_mode
 	enemy_opt.custom_minimum_size = Vector2(0, 38)
-	enemy_opt.add_theme_stylebox_override("normal", _style_box(Color(0.08, 0.09, 0.12, 0.92), Color(0.35, 0.35, 0.42), 6, 1))
+	enemy_opt.add_theme_stylebox_override("normal", _style_box(Color(0.06, 0.07, 0.10, 0.88), Color(0.38, 0.38, 0.45), 6, 1))
 	enemy_opt.item_selected.connect(func(idx):
 		GameState.enemy_mode = idx
 		GameState.push_settings()
@@ -191,7 +170,7 @@ func _build_top_left() -> void:
 
 	map_btn = Button.new()
 	map_btn.custom_minimum_size = Vector2(0, 52)
-	map_btn.add_theme_stylebox_override("normal", _style_box(Color(0.10, 0.12, 0.16, 0.94), Color(0.42, 0.48, 0.56), 6, 1))
+	map_btn.add_theme_stylebox_override("normal", _style_box(Color(0.08, 0.10, 0.14, 0.90), Color(0.45, 0.50, 0.58), 6, 1))
 	map_btn.pressed.connect(_open_map_modal)
 	box.add_child(map_btn)
 
@@ -207,21 +186,21 @@ func _build_top_right() -> void:
 
 	name_btn = Button.new()
 	name_btn.custom_minimum_size = Vector2(140, 40)
-	name_btn.add_theme_stylebox_override("normal", _style_box(Color(0.09, 0.10, 0.13, 0.92), Color(0.42, 0.42, 0.48), 6, 1))
+	name_btn.add_theme_stylebox_override("normal", _style_box(Color(0.07, 0.08, 0.11, 0.88), Color(0.44, 0.44, 0.50), 6, 1))
 	name_btn.pressed.connect(_open_name_modal)
 	row.add_child(name_btn)
 
 	var set_btn := Button.new()
 	set_btn.text = "SET"
 	set_btn.custom_minimum_size = Vector2(54, 40)
-	set_btn.add_theme_stylebox_override("normal", _style_box(Color(0.09, 0.10, 0.13, 0.92), Color(0.42, 0.42, 0.48), 6, 1))
+	set_btn.add_theme_stylebox_override("normal", _style_box(Color(0.07, 0.08, 0.11, 0.88), Color(0.44, 0.44, 0.50), 6, 1))
 	set_btn.pressed.connect(_open_settings_modal)
 	row.add_child(set_btn)
 
 	var snd_btn := Button.new()
 	snd_btn.text = "SND"
 	snd_btn.custom_minimum_size = Vector2(54, 40)
-	snd_btn.add_theme_stylebox_override("normal", _style_box(Color(0.09, 0.10, 0.13, 0.92), Color(0.42, 0.42, 0.48), 6, 1))
+	snd_btn.add_theme_stylebox_override("normal", _style_box(Color(0.07, 0.08, 0.11, 0.88), Color(0.44, 0.44, 0.50), 6, 1))
 	snd_btn.pressed.connect(func():
 		GameState.toggle_audio()
 		snd_btn.text = "OFF" if GameState.audio_muted else "SND"
@@ -232,9 +211,9 @@ func _build_bottom_bar() -> void:
 	status_lbl = Label.new()
 	status_lbl.anchor_left = 0.02
 	status_lbl.anchor_right = 0.65
-	status_lbl.anchor_top = 0.84
-	status_lbl.anchor_bottom = 0.885
-	status_lbl.add_theme_color_override("font_color", Color(0.96, 0.78, 0.36))
+	status_lbl.anchor_top = 0.835
+	status_lbl.anchor_bottom = 0.88
+	status_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.38))
 	status_lbl.add_theme_font_size_override("font_size", 15)
 	status_lbl.text = "Hotspot Host: tap HOST ROOM. Friends: connect Wi-Fi & tap JOIN."
 	add_child(status_lbl)
@@ -242,15 +221,15 @@ func _build_bottom_bar() -> void:
 	var bar := Panel.new()
 	bar.anchor_left = 0.0
 	bar.anchor_right = 1.0
-	bar.anchor_top = 0.89
+	bar.anchor_top = 0.885
 	bar.anchor_bottom = 1.0
-	bar.add_theme_stylebox_override("panel", _style_box(Color(0.04, 0.035, 0.045, 0.94), Color(0.28, 0.22, 0.20), 0, 1))
+	bar.add_theme_stylebox_override("panel", _style_box(Color(0.04, 0.035, 0.045, 0.90), Color(0.32, 0.24, 0.20), 0, 1))
 	add_child(bar)
 
 	var row := HBoxContainer.new()
 	row.anchor_left = 0.02
 	row.anchor_right = 0.98
-	row.anchor_top = 0.905
+	row.anchor_top = 0.90
 	row.anchor_bottom = 0.985
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
@@ -258,26 +237,27 @@ func _build_bottom_bar() -> void:
 	host_btn = Button.new()
 	host_btn.text = "HOST ROOM"
 	host_btn.custom_minimum_size = Vector2(145, 44)
-	host_btn.add_theme_stylebox_override("normal", _style_box(Color(0.14, 0.14, 0.16), Color(0.76, 0.60, 0.30), 6, 1))
+	host_btn.add_theme_stylebox_override("normal", _style_box(Color(0.14, 0.14, 0.16, 0.95), Color(0.76, 0.60, 0.30), 6, 1))
 	host_btn.pressed.connect(func():
 		if GameState.is_hosting or GameState.is_connected_client:
 			GameState.leave_room()
 		else:
 			GameState.host_room()
+		_refresh_ui()
 	)
 	row.add_child(host_btn)
 
 	join_btn = Button.new()
 	join_btn.text = "JOIN (AUTO)"
 	join_btn.custom_minimum_size = Vector2(145, 44)
-	join_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.24, 0.18), Color(0.42, 0.82, 0.56), 6, 1))
+	join_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.24, 0.18, 0.95), Color(0.42, 0.82, 0.56), 6, 1))
 	join_btn.pressed.connect(func():
 		if GameState.auto_joining:
 			GameState.stop_scan()
 			status_lbl.text = "Stopped searching."
-			_refresh_ui()
 		else:
 			GameState.start_auto_join()
+		_refresh_ui()
 	)
 	row.add_child(join_btn)
 
@@ -285,7 +265,7 @@ func _build_bottom_bar() -> void:
 	cust_btn.text = "CUSTOMIZE (SOON)"
 	cust_btn.custom_minimum_size = Vector2(175, 44)
 	cust_btn.add_theme_color_override("font_color", Color(0.95, 0.65, 0.65))
-	cust_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.08, 0.09), Color(0.55, 0.22, 0.24), 6, 1))
+	cust_btn.add_theme_stylebox_override("normal", _style_box(Color(0.12, 0.08, 0.09, 0.95), Color(0.55, 0.22, 0.24), 6, 1))
 	cust_btn.pressed.connect(func():
 		status_lbl.text = "Custom outfits & Granny/Grandpa parkas coming soon!"
 	)
@@ -302,7 +282,7 @@ func _build_bottom_bar() -> void:
 	count_lbl.custom_minimum_size = Vector2(64, 40)
 	count_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38))
 	var cp := PanelContainer.new()
-	cp.add_theme_stylebox_override("panel", _style_box(Color(0.24, 0.17, 0.08), Color(0.85, 0.62, 0.24), 6, 1))
+	cp.add_theme_stylebox_override("panel", _style_box(Color(0.24, 0.17, 0.08, 0.95), Color(0.85, 0.62, 0.24), 6, 1))
 	cp.add_child(count_lbl)
 	row.add_child(cp)
 
@@ -313,7 +293,7 @@ func _build_bottom_bar() -> void:
 	ip_lbl.custom_minimum_size = Vector2(124, 40)
 	ip_lbl.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85))
 	var ip_panel := PanelContainer.new()
-	ip_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.09, 0.12), Color(0.32, 0.35, 0.42), 6, 1))
+	ip_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.09, 0.12, 0.95), Color(0.32, 0.35, 0.42), 6, 1))
 	ip_panel.add_child(ip_lbl)
 	row.add_child(ip_panel)
 
@@ -419,56 +399,78 @@ func _open_settings_modal() -> void:
 	close.pressed.connect(_clear_modal)
 	vb.add_child(close)
 
-func _draw_avatar(slot_x: float, slot_y: float, p_name: String, is_host: bool, occupied: bool) -> void:
+func _draw_avatar(slot_idx: int, slot_x: float, slot_y: float, p_name: String, is_host: bool, occupied: bool) -> void:
 	if not occupied:
 		var plus := Label.new()
 		plus.text = "+"
 		plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		plus.anchor_left = slot_x - 0.018
-		plus.anchor_right = slot_x + 0.018
+		plus.anchor_left = slot_x - 0.016
+		plus.anchor_right = slot_x + 0.016
 		plus.anchor_top = slot_y - 0.04
-		plus.anchor_bottom = slot_y + 0.02
-		plus.add_theme_color_override("font_color", Color(0.65, 0.68, 0.78, 0.65))
+		plus.anchor_bottom = slot_y + 0.015
+		plus.add_theme_color_override("font_color", Color(0.82, 0.85, 0.92, 0.72))
 		var circle := Panel.new()
-		circle.anchor_left = slot_x - 0.018
-		circle.anchor_right = slot_x + 0.018
+		circle.anchor_left = slot_x - 0.016
+		circle.anchor_right = slot_x + 0.016
 		circle.anchor_top = slot_y - 0.04
-		circle.anchor_bottom = slot_y + 0.02
-		circle.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.09, 0.13, 0.55), Color(0.42, 0.46, 0.56, 0.55), 24, 1))
+		circle.anchor_bottom = slot_y + 0.015
+		circle.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.07, 0.10, 0.55), Color(0.58, 0.62, 0.72, 0.55), 24, 1))
 		squad_layer.add_child(circle)
 		squad_layer.add_child(plus)
 		return
 
-	# Clean layered survivor silhouette (no stray offset box)
 	var scale_h := 1.0 if is_host else 0.84
-	var w := 0.044 * scale_h
 	var base_y := slot_y + (0.04 if is_host else 0.02)
 
-	var legs := Panel.new()
-	legs.anchor_left = slot_x - w * 0.42
-	legs.anchor_right = slot_x + w * 0.42
-	legs.anchor_top = base_y - 0.12 * scale_h
-	legs.anchor_bottom = base_y
-	legs.add_theme_stylebox_override("panel", _style_box(Color(0.11, 0.13, 0.18), Color(0.05, 0.05, 0.07), 5, 1))
-	squad_layer.add_child(legs)
+	# Grounded contact shadow on the wooden porch deck
+	var shadow := Panel.new()
+	shadow.anchor_left = slot_x - 0.046 * scale_h
+	shadow.anchor_right = slot_x + 0.046 * scale_h
+	shadow.anchor_top = base_y - 0.015
+	shadow.anchor_bottom = base_y + 0.014
+	shadow.add_theme_stylebox_override("panel", _style_box(Color(0.0, 0.0, 0.0, 0.52), Color(0, 0, 0, 0), 20, 0))
+	squad_layer.add_child(shadow)
 
-	var torso := Panel.new()
-	torso.anchor_left = slot_x - w * 0.55
-	torso.anchor_right = slot_x + w * 0.55
-	torso.anchor_top = base_y - 0.28 * scale_h
-	torso.anchor_bottom = base_y - 0.11 * scale_h
-	var shirt := Color(0.24, 0.29, 0.34) if is_host else Color(0.22, 0.24, 0.30)
-	torso.add_theme_stylebox_override("panel", _style_box(shirt, Color(0.08, 0.08, 0.10), 8, 1))
-	squad_layer.add_child(torso)
+	# Use transparent PNG cutout from assets/avatars/ if present
+	if _avatar_textures.size() > 0:
+		var sprite := TextureRect.new()
+		sprite.texture = _avatar_textures[slot_idx % _avatar_textures.size()]
+		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sprite.anchor_left = slot_x - 0.08 * scale_h
+		sprite.anchor_right = slot_x + 0.08 * scale_h
+		sprite.anchor_top = base_y - 0.44 * scale_h
+		sprite.anchor_bottom = base_y
+		sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		squad_layer.add_child(sprite)
+	else:
+		# Fallback clean silhouette until PNG cutouts are uploaded
+		var w := 0.044 * scale_h
+		var legs := Panel.new()
+		legs.anchor_left = slot_x - w * 0.42
+		legs.anchor_right = slot_x + w * 0.42
+		legs.anchor_top = base_y - 0.12 * scale_h
+		legs.anchor_bottom = base_y
+		legs.add_theme_stylebox_override("panel", _style_box(Color(0.11, 0.13, 0.18), Color(0.05, 0.05, 0.07), 5, 1))
+		squad_layer.add_child(legs)
 
-	var head := Panel.new()
-	head.anchor_left = slot_x - w * 0.34
-	head.anchor_right = slot_x + w * 0.34
-	head.anchor_top = base_y - 0.37 * scale_h
-	head.anchor_bottom = base_y - 0.275 * scale_h
-	head.add_theme_stylebox_override("panel", _style_box(Color(0.84, 0.69, 0.58), Color(0.15, 0.12, 0.10), 16, 1))
-	squad_layer.add_child(head)
+		var torso := Panel.new()
+		torso.anchor_left = slot_x - w * 0.55
+		torso.anchor_right = slot_x + w * 0.55
+		torso.anchor_top = base_y - 0.28 * scale_h
+		torso.anchor_bottom = base_y - 0.11 * scale_h
+		var shirt := Color(0.24, 0.29, 0.26) if is_host else Color(0.22, 0.24, 0.30)
+		torso.add_theme_stylebox_override("panel", _style_box(shirt, Color(0.08, 0.08, 0.10), 8, 1))
+		squad_layer.add_child(torso)
+
+		var head := Panel.new()
+		head.anchor_left = slot_x - w * 0.34
+		head.anchor_right = slot_x + w * 0.34
+		head.anchor_top = base_y - 0.37 * scale_h
+		head.anchor_bottom = base_y - 0.275 * scale_h
+		head.add_theme_stylebox_override("panel", _style_box(Color(0.84, 0.69, 0.58), Color(0.15, 0.12, 0.10), 16, 1))
+		squad_layer.add_child(head)
 
 	var tag := PanelContainer.new()
 	tag.anchor_left = slot_x - 0.055
@@ -501,20 +503,20 @@ func _refresh_ui() -> void:
 
 	join_btn.text = "STOP SCAN" if GameState.auto_joining else "JOIN (AUTO)"
 
-	# Refresh 9-slot staggered squad lineup
+	# Refresh 9-slot staggered squad lineup on the porch deck
 	for c in squad_layer.get_children():
 		c.queue_free()
 
 	var slot_coords := [
 		Vector2(0.50, 0.72), # Host front-center
-		Vector2(0.39, 0.64),
-		Vector2(0.61, 0.64),
-		Vector2(0.32, 0.56),
-		Vector2(0.68, 0.56),
-		Vector2(0.24, 0.60),
-		Vector2(0.76, 0.60),
-		Vector2(0.17, 0.54),
-		Vector2(0.83, 0.54),
+		Vector2(0.39, 0.66),
+		Vector2(0.61, 0.66),
+		Vector2(0.30, 0.60),
+		Vector2(0.70, 0.60),
+		Vector2(0.22, 0.65),
+		Vector2(0.78, 0.65),
+		Vector2(0.15, 0.58),
+		Vector2(0.85, 0.58),
 	]
 
 	var roster: Array[Dictionary] = []
@@ -530,6 +532,6 @@ func _refresh_ui() -> void:
 	for i in range(slot_coords.size()):
 		var pt: Vector2 = slot_coords[i]
 		if i < roster.size():
-			_draw_avatar(pt.x, pt.y, roster[i]["name"], roster[i]["is_host"], true)
+			_draw_avatar(i, pt.x, pt.y, roster[i]["name"], roster[i]["is_host"], true)
 		else:
-			_draw_avatar(pt.x, pt.y, "", false, false)
+			_draw_avatar(i, pt.x, pt.y, "", false, false)
