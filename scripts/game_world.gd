@@ -22,7 +22,7 @@ func _ready() -> void:
 	_build_ammo_pickups()
 	_build_hud()
 	_spawn_players()
-	if multiplayer.is_server() or not multiplayer.has_multiplayer_peer():
+	if multiplayer.is_server() or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		_spawn_enemies()
 
 func _build_environment() -> void:
@@ -30,11 +30,11 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.03, 0.025, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.18, 0.20, 0.28)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color(0.24, 0.26, 0.34)
+	env.ambient_light_energy = 0.9
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.06, 0.05, 0.08)
-	env.fog_density = 0.03
+	env.fog_density = 0.025
 
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -42,15 +42,15 @@ func _build_environment() -> void:
 
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-48, -32, 0)
-	moon.light_color = Color(0.65, 0.74, 0.95)
-	moon.light_energy = 0.75
+	moon.light_color = Color(0.68, 0.76, 0.95)
+	moon.light_energy = 0.85
 	add_child(moon)
 
 	var lantern := OmniLight3D.new()
-	lantern.position = Vector3(0, 3.2, 0)
+	lantern.position = Vector3(0, 3.2, 2.0)
 	lantern.light_color = Color(1.0, 0.72, 0.42)
-	lantern.light_energy = 2.4
-	lantern.omni_range = 14.0
+	lantern.light_energy = 2.8
+	lantern.omni_range = 16.0
 	add_child(lantern)
 
 func _add_box(pos: Vector3, size: Vector3, color: Color, label_name: String = "") -> StaticBody3D:
@@ -77,29 +77,30 @@ func _add_box(pos: Vector3, size: Vector3, color: Color, label_name: String = ""
 	return sb
 
 func _build_house_arena() -> void:
-	# Main floor (22m x 22m)
-	_add_box(Vector3(0, -0.25, 0), Vector3(22, 0.5, 22), Color(0.22, 0.16, 0.12), "Floor")
+	# Main floor & ceiling (22m x 22m enclosed house)
+	_add_box(Vector3(0, -0.25, 0), Vector3(22, 0.5, 22), Color(0.24, 0.17, 0.12), "Floor")
+	_add_box(Vector3(0, 4.6, 0), Vector3(22, 0.4, 22), Color(0.14, 0.12, 0.11), "Ceiling")
 
 	# Outer walls
-	_add_box(Vector3(0, 2.2, -11), Vector3(22, 4.4, 0.6), Color(0.18, 0.15, 0.14), "NorthWall")
-	_add_box(Vector3(0, 2.2, 11), Vector3(22, 4.4, 0.6), Color(0.18, 0.15, 0.14), "SouthWall")
-	_add_box(Vector3(-11, 2.2, 0), Vector3(0.6, 4.4, 22), Color(0.18, 0.15, 0.14), "WestWall")
-	_add_box(Vector3(11, 2.2, 0), Vector3(0.6, 4.4, 22), Color(0.18, 0.15, 0.14), "EastWall")
+	_add_box(Vector3(0, 2.2, -11), Vector3(22, 4.4, 0.6), Color(0.20, 0.16, 0.14), "NorthWall")
+	_add_box(Vector3(0, 2.2, 11), Vector3(22, 4.4, 0.6), Color(0.20, 0.16, 0.14), "SouthWall")
+	_add_box(Vector3(-11, 2.2, 0), Vector3(0.6, 4.4, 22), Color(0.20, 0.16, 0.14), "WestWall")
+	_add_box(Vector3(11, 2.2, 0), Vector3(0.6, 4.4, 22), Color(0.20, 0.16, 0.14), "EastWall")
 
-	# Inner wall with 1.05m tight crawl gap (Nightmare Granny fits underneath!)
-	_add_box(Vector3(-4.2, 2.2, 0), Vector3(6.0, 4.4, 0.45), Color(0.26, 0.20, 0.16), "InnerLeft")
-	_add_box(Vector3(0.0, 2.75, 0), Vector3(2.4, 3.3, 0.45), Color(0.26, 0.20, 0.16), "CrawlGapHeader")
-	_add_box(Vector3(4.5, 2.2, 0), Vector3(6.6, 4.4, 0.45), Color(0.26, 0.20, 0.16), "InnerRight")
+	# Inner wall with 1.05m tight crawl gap (player & Nightmare Granny fit underneath!)
+	_add_box(Vector3(-4.2, 2.2, 0), Vector3(6.0, 4.4, 0.45), Color(0.28, 0.21, 0.16), "InnerLeft")
+	_add_box(Vector3(0.0, 2.75, 0), Vector3(2.4, 3.3, 0.45), Color(0.28, 0.21, 0.16), "CrawlGapHeader")
+	_add_box(Vector3(4.5, 2.2, 0), Vector3(6.6, 4.4, 0.45), Color(0.28, 0.21, 0.16), "InnerRight")
 
 	# Raised Security Room platform + Ladder visual
-	_add_box(Vector3(7.0, 3.4, -7.2), Vector3(6.0, 0.4, 4.6), Color(0.20, 0.22, 0.24), "SecurityRoomFloor")
-	_add_box(Vector3(7.0, 1.8, -4.85), Vector3(0.9, 3.6, 0.18), Color(0.45, 0.30, 0.16), "SecurityLadder")
+	_add_box(Vector3(7.0, 3.4, -7.2), Vector3(6.0, 0.4, 4.6), Color(0.22, 0.24, 0.26), "SecurityRoomFloor")
+	_add_box(Vector3(7.0, 1.8, -4.85), Vector3(0.9, 3.6, 0.18), Color(0.50, 0.34, 0.18), "SecurityLadder")
 
 	var sec_light := OmniLight3D.new()
-	sec_light.position = Vector3(7.0, 5.2, -7.0)
+	sec_light.position = Vector3(7.0, 4.2, -7.0)
 	sec_light.light_color = Color(0.85, 0.95, 1.0)
-	sec_light.light_energy = 1.6
-	sec_light.omni_range = 9.0
+	sec_light.light_energy = 1.8
+	sec_light.omni_range = 10.0
 	add_child(sec_light)
 
 func _build_ammo_pickups() -> void:
@@ -117,7 +118,6 @@ func _build_ammo_pickups() -> void:
 		ammo_pickups.append({"node": box, "respawn_timer": 0.0, "available": true})
 
 func _process(delta: float) -> void:
-	# Hard Mode smart ammo respawn: 30 seconds after pickup, never stacks if unpicked
 	for item in ammo_pickups:
 		if not item["available"]:
 			item["respawn_timer"] -= delta
@@ -163,7 +163,7 @@ func _spawn_players() -> void:
 		if "players" in gs and gs.players.size() > 0:
 			peer_ids = gs.players.keys()
 	if peer_ids.is_empty():
-		peer_ids = [1]
+		peer_ids = [multiplayer.get_unique_id()]
 
 	var player_script := load("res://scripts/player.gd")
 	for i in range(min(peer_ids.size(), MAX_SPAWNS)):
@@ -174,10 +174,11 @@ func _spawn_players() -> void:
 		p.set_multiplayer_authority(pid)
 		p.add_to_group("players")
 		p.position = spawn_points[i % spawn_points.size()]
+		p.rotation = Vector3.ZERO
 		add_child(p)
 
 func _spawn_enemies() -> void:
-	var enemy_mode := 0 # 0=Both, 1=Granny Only, 2=Grandpa Only
+	var enemy_mode := 0
 	if has_node("/root/GameState"):
 		var gs = get_node("/root/GameState")
 		if "enemy_mode" in gs:
