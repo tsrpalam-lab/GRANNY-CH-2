@@ -71,6 +71,12 @@ jobs:
       - name: Import project resources
         run: godot --headless --editor --quit || true
 
+      - name: Check project scripts and folders
+        run: |
+          ls -la
+          ls -la scenes scripts
+          godot --headless --path . --quit-after 2 2>&1 || true
+
       - name: Export Android Debug APK
         run: |
           mkdir -p build
