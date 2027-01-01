@@ -2,20 +2,23 @@ extends Node
 
 const GAME_PORT := 8910
 const DISCOVERY_PORT := 8911
-const MAX_PLAYERS := 4
+const MAX_PLAYERS := 9
 const STUN_DURATION := 5.0
 const AMMO_RESPAWN_TIME := 30.0
 const SAVE_PATH := "user://player.cfg"
 
-var player_name: String = "Survivor"
+var player_name: String = "HostPlayer"
 var enemy_mode: String = "both" # "both", "granny", "grandpa"
-var difficulty: String = "easy" # "easy", "hard", "nightmare"
+var difficulty: String = "nightmare" # "easy", "hard", "nightmare"
+var selected_chapter: int = 2 # 1, 2 (active), 3
+var audio_muted: bool = false
 var player_names: Dictionary = {}
 var is_host: bool = false
 
 var _peer: ENetMultiplayerPeer = null
 
 signal players_updated
+signal settings_updated
 signal connection_status(msg: String)
 
 func _ready() -> void:
@@ -41,6 +44,26 @@ func save_player_name(new_name: String) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "name", player_name)
 	cfg.save(SAVE_PATH)
+	if is_host and player_names.has(1):
+		player_names[1] = player_name
+		_register_player.rpc(1, player_name)
+	elif multiplayer.has_multiplayer_peer() and multiplayer.get_unique_id() > 1:
+		_register_player.rpc(multiplayer.get_unique_id(), player_name)
+	players_updated.emit()
+
+func get_local_ip() -> String:
+	var addrs := IP.get_local_addresses()
+	for a in addrs:
+		var s := str(a)
+		if s.begins_with("192.168.") or s.begins_with("10.") or s.begins_with("172."):
+			return s
+	return "192.168.43.1"
+
+func toggle_audio() -> void:
+	audio_muted = not audio_muted
+	var bus := AudioServer.get_bus_index("Master")
+	if bus >= 0:
+		AudioServer.set_bus_mute(bus, audio_muted)
 
 func host_game() -> bool:
 	leave_game()
@@ -54,7 +77,7 @@ func host_game() -> bool:
 	player_names.clear()
 	player_names[1] = player_name
 	players_updated.emit()
-	connection_status.emit("Room open on your Wi-Fi / Hotspot!")
+	connection_status.emit("Hosting on LAN: " + get_local_ip())
 	return true
 
 func join_game(ip: String) -> bool:
@@ -85,9 +108,9 @@ func leave_game() -> void:
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
 		_register_player.rpc_id(id, 1, player_name)
-		_sync_settings.rpc_id(id, enemy_mode, difficulty)
+		_sync_settings.rpc_id(id, enemy_mode, difficulty, selected_chapter)
 		for pid in player_names.keys():
-			_register_player.rpc_id(id, pid, player_names[pid])
+			_register_player.rpc_id(id, int(pid), str(player_names[pid]))
 
 func _on_peer_disconnected(id: int) -> void:
 	player_names.erase(id)
@@ -96,7 +119,7 @@ func _on_peer_disconnected(id: int) -> void:
 func _on_connected_to_server() -> void:
 	var my_id := multiplayer.get_unique_id()
 	_register_player.rpc(my_id, player_name)
-	connection_status.emit("Joined room! Waiting for host to start...")
+	connection_status.emit("Joined room! Waiting for host to press START.")
 
 func _on_connection_failed() -> void:
 	leave_game()
@@ -114,12 +137,15 @@ func _register_player(id: int, p_name: String) -> void:
 	players_updated.emit()
 
 @rpc("authority", "call_local", "reliable")
-func _sync_settings(e_mode: String, diff: String) -> void:
+func _sync_settings(e_mode: String, diff: String, chapter: int) -> void:
 	enemy_mode = e_mode
 	difficulty = diff
+	selected_chapter = chapter
+	settings_updated.emit()
 
 @rpc("authority", "call_local", "reliable")
-func start_match_rpc(e_mode: String, diff: String) -> void:
+func start_match_rpc(e_mode: String, diff: String, chapter: int) -> void:
 	enemy_mode = e_mode
 	difficulty = diff
+	selected_chapter = chapter
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
