@@ -6,6 +6,8 @@ config/name="GRANNY-CH-2"
 run/main_scene="res://scenes/lobby.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.06, 0.03, 0.04, 1)
 
 [autoload]
 
@@ -28,11 +30,3 @@ pointing/emulate_touch_from_mouse=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-[application]
-
-config/name="GRANNY-CH-2"
-run/main_scene="res://scenes/lobby.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
-config/icon="res://icon.svg"
-boot_splash/show_image=false
-boot_splash/bg_color=Color(0.06, 0.03, 0.04, 1)
